@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TESTS_DIR: C++
+  CXXSTD: c++17
+  CXXOPT: -O2
+
+jobs:
+  output-check:
+    name: C++ output unchanged
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record toolchain
+        run: |
+          g++ --version | head -1
+          echo "std=$CXXSTD opt=$CXXOPT"
+
+      - name: Compile
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          status=0
+          for src in "$TESTS_DIR"/*.cpp; do
+            name="$(basename "$src" .cpp)"
+            echo "::group::compile $name"
+            if g++ -std="$CXXSTD" $CXXOPT -Wall -o "build/$name" "$src"; then
+              echo "ok"
+            else
+              echo "::error file=$src::failed to compile"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Compare output against snapshots
+        run: |
+          set -uo pipefail
+          mkdir -p actual work
+          failed=()
+
+          # Two normalization rules:
+          #   1. drop timing lines (*_ms) -- they differ on every run
+          #   2. strip leading zeros from float exponents, so a snapshot recorded
+          #      on Windows (1.31636e+010) matches glibc output (1.31636e+10)
+          normalize() {
+            sed -E '/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*_ms[[:space:]]*:/d
+                    s/([eE][+-])0*([0-9]+)/\1\2/g
+                    s/[[:space:]]+$//'
+          }
+
+          for src in "$TESTS_DIR"/*.cpp; do
+            name="$(basename "$src" .cpp)"
+            snapshot="$TESTS_DIR/expected/$name.txt"
+
+            if [ ! -f "$snapshot" ]; then
+              echo "::error file=$src::no snapshot at $snapshot"
+              failed+=("$name (no snapshot)")
+              continue
+            fi
+
+            if ! (cd work && "$GITHUB_WORKSPACE/build/$name") > "actual/$name.raw" 2>"actual/$name.err"; then
+              echo "::error file=$src::$name exited non-zero"
+              sed 's/^/    /' "actual/$name.err"
+              failed+=("$name (runtime failure)")
+              continue
+            fi
+
+            normalize < "actual/$name.raw" > "actual/$name.txt"
+            grep -v '^#' "$snapshot" | normalize > "actual/$name.expected"
+
+            if diff -u --label expected "actual/$name.expected" \
+                      --label actual   "actual/$name.txt" > "actual/$name.diff"; then
+              echo "  OK     $name"
+            else
+              echo "::error file=$src::$name output changed"
+              echo "::group::diff for $name"
+              cat "actual/$name.diff"
+              echo "::endgroup::"
+              failed+=("$name (output changed)")
+            fi
+          done
+
+          echo
+          if [ ${#failed[@]} -gt 0 ]; then
+            {
+              echo "### ❌ C++ output check failed"
+              echo
+              printf -- '- %s\n' "${failed[@]}"
+              echo
+              echo 'If the change is intentional, download the **actual-output** artifact'
+              echo 'from this run and copy `actual/<name>.txt` over `'"$TESTS_DIR"'/expected/<name>.txt`,'
+              echo 'then commit the updated snapshot. Those files are already normalized.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            printf 'FAIL: %s\n' "${failed[@]}"
+            exit 1
+          fi
+
+          count=$(ls -1 "$TESTS_DIR"/*.cpp | wc -l)
+          echo "### ✅ All $count C++ files match their recorded output" >> "$GITHUB_STEP_SUMMARY"
+          echo "PASS: all $count file(s) match their recorded output"
+
+      - name: Upload actual output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: actual-output
+          path: actual/
+          retention-days: 7

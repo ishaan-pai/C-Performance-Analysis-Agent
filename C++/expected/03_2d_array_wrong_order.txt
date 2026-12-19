@@ -1,0 +1,4 @@
+# Expected output of 03_2d_array_wrong_order.cpp, timing lines excluded. Checked by .github/workflows/ci.yml.
+# To refresh: copy actual/<name>.txt from a failed run's actual-output artifact over this file.
+cells: 16777216
+checksum: 25165824

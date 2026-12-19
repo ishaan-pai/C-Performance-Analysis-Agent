@@ -1,0 +1,4 @@
+# Expected output of 01_vector_no_reserve.cpp, timing lines excluded. Checked by .github/workflows/ci.yml.
+# To refresh: copy actual/<name>.txt from a failed run's actual-output artifact over this file.
+elements: 20000000
+checksum: 59999999
