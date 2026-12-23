@@ -48,10 +48,6 @@ jobs:
           mkdir -p actual work
           failed=()
 
-          # Two normalization rules:
-          #   1. drop timing lines (*_ms) -- they differ on every run
-          #   2. strip leading zeros from float exponents, so a snapshot recorded
-          #      on Windows (1.31636e+010) matches glibc output (1.31636e+10)
           normalize() {
             sed -E '/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*_ms[[:space:]]*:/d
                     s/([eE][+-])0*([0-9]+)/\1\2/g

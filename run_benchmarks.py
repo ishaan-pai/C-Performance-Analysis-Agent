@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent
 TESTS_DIR = ROOT / "C++"
+FIXED_DIR = TESTS_DIR / "fixed"
 BENCHMARKS = ROOT / "benchmarks.txt"
 SEPARATOR = "-" * 79
 
@@ -43,6 +44,8 @@ class BenchmarkError(RuntimeError):
 def _run(cmd, **kwargs):
     kwargs.setdefault("capture_output", True)
     kwargs.setdefault("text", True)
+    kwargs.setdefault("encoding", "utf-8")
+    kwargs.setdefault("errors", "replace")
     return subprocess.run(cmd, **kwargs)
 
 
@@ -64,8 +67,8 @@ class NativeToolchain:
 
     def compile(self, source):
         binary = self.bin_dir / (source.stem + (".exe" if ON_WINDOWS else ""))
-        cmd = [self.args.compiler, "-std=" + self.args.std, self.args.opt,
-               "-o", str(binary), str(source)]
+        cmd = ([self.args.compiler, "-std=" + self.args.std] + self.args.opt.split()
+               + ["-o", str(binary), str(source)])
         result = _run(cmd)
         if result.returncode != 0:
             raise BenchmarkError("compile failed:\n" + result.stderr.strip())
@@ -111,15 +114,14 @@ class WslToolchain:
 
     def compile(self, source):
         binary = self.bin_dir / source.stem
-        cmd = [self.args.compiler, "-std=" + self.args.std, self.args.opt,
-               "-o", str(binary), self._to_wsl_path(source)]
+        cmd = ([self.args.compiler, "-std=" + self.args.std] + self.args.opt.split()
+               + ["-o", str(binary), self._to_wsl_path(source)])
         result = self._wsl(cmd)
         if result.returncode != 0:
             raise BenchmarkError("compile failed:\n" + result.stderr.strip())
         return binary
 
     def execute(self, binary, timeout):
-        # These /tmp paths are ASCII and self-chosen, so this quoting is safe.
         script = "cd " + str(self.work_dir) + " && exec " + str(binary)
         return _run(self.prefix + ["sh", "-c", script], timeout=timeout)
 
@@ -128,7 +130,6 @@ def wsl_distros():
     result = subprocess.run(["wsl", "-l", "-q"], capture_output=True)
     if result.returncode != 0:
         raise BenchmarkError("could not list WSL distros; is WSL installed?")
-    # wsl.exe emits UTF-16LE
     text = result.stdout.decode("utf-16-le", errors="ignore")
     return [line.strip() for line in text.splitlines() if line.strip()]
 
@@ -146,6 +147,33 @@ def resolve_distro(requested):
     if not usable:
         raise BenchmarkError(NO_DISTRO_HINT)
     return usable[0]
+
+
+SOLUTION_SUFFIX_RE = re.compile(r"_v\d+$")
+
+
+def expected_checksum(stem):
+    """The checksum recorded in C++/expected/ for a program, or None."""
+    original = SOLUTION_SUFFIX_RE.sub("", stem)
+    snapshot = TESTS_DIR / "expected" / (original + ".txt")
+    if not snapshot.is_file():
+        return None
+    match = CHECKSUM_RE.search(snapshot.read_text(encoding="utf-8"))
+    return match.group(1) if match else None
+
+
+def discover(only="all"):
+    """The originals in C++/ plus the agent's solutions in C++/fixed/.
+
+    Solutions are named <original>_v<N>.cpp, so sorting groups each problem's
+    versions directly after the original they are trying to beat.
+    """
+    found = []
+    if only in ("all", "originals"):
+        found += sorted(TESTS_DIR.glob("*.cpp"))
+    if only in ("all", "fixed"):
+        found += sorted(FIXED_DIR.glob("*.cpp"))
+    return sorted(found, key=lambda path: path.stem)
 
 
 def machine_info():
@@ -213,6 +241,11 @@ def format_entry(results, failures, args, toolchain_label):
         if r["checksum"] is not None:
             median += "          checksum " + r["checksum"]
         lines.append(median)
+        recorded = expected_checksum(r["name"])
+        if recorded is not None and r["checksum"] not in (None, recorded):
+            lines.append("    WRONG:      checksum " + r["checksum"] + " != "
+                         + recorded + " recorded in C++/expected/"
+                         + SOLUTION_SUFFIX_RE.sub("", r["name"]) + ".txt")
         lines.append("")
     for name, reason in failures:
         lines.append("  " + name + ": FAILED - " + reason.splitlines()[0])
@@ -227,8 +260,10 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("sources", nargs="*", type=Path,
-                        help="specific .cpp files (default: all in the tests directory)")
-    parser.add_argument("--runs", type=int, default=3, help="runs per program (default: 3)")
+                        help="specific .cpp files (default: the originals plus C++/fixed/)")
+    parser.add_argument("--only", choices=["all", "originals", "fixed"], default="all",
+                        help="which programs to measure (default: %(default)s)")
+    parser.add_argument("--runs", type=int, default=10, help="runs per program (default: 10)")
     parser.add_argument("--compiler", default="g++")
     parser.add_argument("--std", default="c++17")
     parser.add_argument("--opt", default="-O2")
@@ -250,9 +285,10 @@ def main():
     if not use_wsl and shutil.which(args.compiler) is None:
         sys.exit("compiler not found on PATH: " + args.compiler)
 
-    sources = sorted(args.sources or TESTS_DIR.glob("*.cpp"))
+    sources = [Path(s) for s in args.sources] or discover(args.only)
     if not sources:
-        sys.exit("no .cpp files found in " + str(TESTS_DIR))
+        sys.exit("no .cpp files found in " + str(TESTS_DIR)
+                 + (" or " + str(FIXED_DIR) if args.only != "originals" else ""))
 
     results, failures = [], []
     with contextlib.ExitStack() as stack:

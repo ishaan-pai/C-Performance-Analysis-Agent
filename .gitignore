@@ -1,0 +1,4 @@
+.venv/
+endl_in_loop_output.txt
+.env
+__pycache__/
