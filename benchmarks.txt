@@ -1,0 +1,108 @@
+BENCHMARK RESULTS
+=================
+Project: C++ Performance Analysis Agent
+
+Format: one entry per run.
+
+[date] [commit/version] [benchmark name]
+  config:   compiler/flags/machine
+  metric:   value (unit)
+  notes:
+
+-------------------------------------------------------------------------------
+
+2026-12-18  baseline  "C++ tests" anti-pattern suite
+  config:   g++ (MinGW.org GCC 6.3.0-1), -std=c++14 -O2, 32-bit target
+            AMD Ryzen 5 5600X (6C/12T), 15.9 GB RAM, Windows 11 10.0.26300
+  method:   3 runs per program, median reported; timing from std::chrono
+            steady_clock around the hot section only (setup excluded)
+
+  01_vector_no_reserve      push_back 20,000,000 ints, no reserve()
+    runs (ms):  70.605   71.724   72.217
+    median:     71.724 ms          checksum 59999999
+
+  02_pass_by_value          200,000 calls taking Matrix by value (~33 KB/copy)
+    runs (ms):  163.867  168.400  273.329
+    median:     168.400 ms         checksum 1.31636e+10
+
+  03_2d_array_wrong_order   4096x4096 vector<vector<double>>, column-major scan
+    runs (ms):  82.441   83.544   85.437
+    median:     83.544 ms          checksum 2.51658e+07
+
+  04_endl_in_loop           200,000 ofstream lines terminated with std::endl
+    runs (ms):  640.965  649.911  652.060
+    median:     649.911 ms
+
+  05_map_vs_unordered_map   std::map<std::string,int>, 400k keys, 2M find()
+    runs (ms):  5796.110 5812.930 5830.570
+    median:     5812.930 ms        checksum 399990260800
+
+  notes:
+    - Run 2 of 02_pass_by_value (273.329 ms) is a 1.6x outlier against the other
+      two runs; median used, but worth re-running on a quieter machine.
+    - 05 dominates the suite at ~5.8 s, ~80x the next slowest.
+    - 05 lookup_ms includes per-iteration "key_" + std::to_string(...) probe
+      construction, so it is not a pure map::find measurement.
+    - 03 measures a vector-of-vectors, not a flat 2D array; rows are separate
+      allocations, so the column-major penalty is partly allocator layout luck
+      rather than pure stride cost.
+    - No reference "fixed" variants exist yet, so these are absolute numbers
+      with no speedup ratio to compare against.
+
+-------------------------------------------------------------------------------
+
+2026-12-18  script-verify  "C++ tests" suite
+  config:   g++ (MinGW.org GCC-6.3.0-1) 6.3.0, -std=c++14 -O2
+            AMD Ryzen 5 5600X 6-Core Processor, Windows 11 10.0.26300
+  method:   3 runs per program, median reported; timing from
+            std::chrono steady_clock around the hot section only
+
+  01_vector_no_reserve     [build_ms]
+    runs (ms):  76.205  66.391  68.386
+    median:     68.386 ms          checksum 59999999
+
+  02_pass_by_value         [call_ms]
+    runs (ms):  155.626  159.807  156.057
+    median:     156.057 ms          checksum 1.31636e+010
+
+  03_2d_array_wrong_order  [traverse_ms]
+    runs (ms):  78.924  80.388  81.771
+    median:     80.388 ms          checksum 2.51658e+007
+
+  04_endl_in_loop          [write_ms]
+    runs (ms):  659.323  639.528  622.286
+    median:     639.528 ms
+
+  05_map_vs_unordered_map  [lookup_ms]
+    runs (ms):  5235.990  5272.240  5296.250
+    median:     5272.240 ms          checksum 399990260800
+
+-------------------------------------------------------------------------------
+
+2026-12-18  wsl-baseline  "C++" suite
+  config:   g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0 (WSL: Ubuntu, kernel 6.6.87.2-microsoft-standard-WSL2), -std=c++17 -O2
+            AMD Ryzen 5 5600X 6-Core Processor, host Windows 11
+  method:   3 runs per program, median reported; timing from
+            std::chrono steady_clock around the hot section only
+
+  01_vector_no_reserve     [build_ms]
+    runs (ms):  209.190  184.144  178.657
+    median:     184.144 ms          checksum 59999999
+
+  02_pass_by_value         [call_ms]
+    runs (ms):  112.679  113.879  111.687
+    median:     112.679 ms          checksum 13163600000
+
+  03_2d_array_wrong_order  [traverse_ms]
+    runs (ms):  103.969  104.258  105.617
+    median:     104.258 ms          checksum 25165824
+
+  04_endl_in_loop          [write_ms]
+    runs (ms):  221.406  245.795  216.761
+    median:     221.406 ms          checksum 17796459215200427117
+
+  05_map_vs_unordered_map  [lookup_ms]
+    runs (ms):  1671.300  1707.000  1704.460
+    median:     1704.460 ms          checksum 399999000000
+
+-------------------------------------------------------------------------------

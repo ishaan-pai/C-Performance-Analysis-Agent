@@ -1,0 +1,5 @@
+# Expected output of 04_endl_in_loop.cpp, timing lines excluded. Checked by .github/workflows/ci.yml.
+# To refresh: copy actual/<name>.txt from a failed run's actual-output artifact over this file.
+lines: 200000
+bytes: 4666890
+checksum: 17796459215200427117

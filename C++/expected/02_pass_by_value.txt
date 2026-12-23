@@ -1,0 +1,4 @@
+# Expected output of 02_pass_by_value.cpp, timing lines excluded. Checked by .github/workflows/ci.yml.
+# To refresh: copy actual/<name>.txt from a failed run's actual-output artifact over this file.
+iterations: 200000
+checksum: 13163600000

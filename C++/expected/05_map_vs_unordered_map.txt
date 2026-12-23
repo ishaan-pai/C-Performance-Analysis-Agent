@@ -1,0 +1,5 @@
+# Expected output of 05_map_vs_unordered_map.cpp, timing lines excluded. Checked by .github/workflows/ci.yml.
+# To refresh: copy actual/<name>.txt from a failed run's actual-output artifact over this file.
+keys: 400000
+lookups: 2000000
+checksum: 399999000000
