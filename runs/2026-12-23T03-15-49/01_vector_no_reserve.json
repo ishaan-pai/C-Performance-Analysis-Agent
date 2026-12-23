@@ -1,0 +1,87 @@
+{
+  "started": "2026-12-23T03:15:49",
+  "seconds": 21.0,
+  "problem": "01_vector_no_reserve",
+  "session": "2026-12-23T03-15-49",
+  "session_folder": "C++/fixed/2026-12-23T03-15-49",
+  "result": "pass",
+  "settings": {
+    "session": "2026-12-23T03-15-49",
+    "model": "claude-sonnet-5",
+    "effort": "high",
+    "max_tokens": 32000,
+    "max_turns": 30,
+    "verify_runs": 10
+  },
+  "prompt": "Optimize C++/01_vector_no_reserve.cpp. Its expected output is in C++/expected/01_vector_no_reserve.txt. This session's folder is C++/fixed/2026-12-23T03-15-49/ - it is the only place you can write, and the only solutions you can read are the ones you put there. Write your solution to C++/fixed/2026-12-23T03-15-49/01_vector_no_reserve_v1.cpp.",
+  "turns": 3,
+  "stopped": "end_turn",
+  "usage": {
+    "input_tokens": 3129,
+    "output_tokens": 811,
+    "cache_creation_input_tokens": 3129,
+    "cache_read_input_tokens": 6258
+  },
+  "calls": [
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/01_vector_no_reserve.cpp"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/expected/01_vector_no_reserve.txt"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 2,
+      "tool": "writeFile",
+      "input": {
+        "path": "C++/fixed/2026-12-23T03-15-49/01_vector_no_reserve_v1.cpp",
+        "content": "970 bytes"
+      },
+      "ok": true,
+      "error": null
+    }
+  ],
+  "attempts": [
+    {
+      "ok": true,
+      "stage": "verified",
+      "path": "C++/fixed/2026-12-23T03-15-49/01_vector_no_reserve_v1.cpp",
+      "problem": "01_vector_no_reserve",
+      "correct": true,
+      "metric": "build_ms",
+      "runs": 10,
+      "times_ms": [
+        73.83,
+        65.03,
+        66.047,
+        63.509,
+        67.19,
+        62.519,
+        77.461,
+        67.037,
+        67.044,
+        64.91
+      ],
+      "median_ms": 66.542,
+      "checksum": "59999999",
+      "baseline_median_ms": 180.403,
+      "speedup": 2.71,
+      "min_speedup": 1.05,
+      "improved": true,
+      "target_median_ms": 65.675,
+      "at_target": true
+    }
+  ],
+  "report": "Passed. The anti-pattern was `push_back` without `reserve`, causing O(log n) reallocations and copies as the vector grew from empty to 20M elements. The fix adds `v.reserve(n)` before the loop since the final size is known upfront, eliminating all reallocation/copy overhead and achieving a ~2.7x speedup, matching the reference solution's performance. Written to `C++/fixed/2026-12-23T03-15-49/01_vector_no_reserve_v1.cpp`."
+}

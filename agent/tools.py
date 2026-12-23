@@ -21,6 +21,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,10 +50,16 @@ RUN_TIMEOUT = 600.0
 
 MIN_SPEEDUP = 1.05
 
+# Repeated 10-run medians of one unchanged binary drift by up to ~7% on this
+# machine, so "as fast as the reference" has to allow more than that or the
+# reference solution itself would fail the check.
+TARGET_TOLERANCE = 1.15
+
 METRIC_LINE_RE = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*_ms\s*:")
 
 WRITE_DENY = (
     "agent",
+    "runs",
     "C++/expected",
     "C++/answer key",
     ".github",
@@ -63,11 +70,31 @@ WRITE_DENY_FILES = (
     "benchmarks.txt",
 )
 
-READ_ALLOW = (
-    (TESTS_DIR, ".cpp"),
-    (FIXED_DIR, ".cpp"),
-    (EXPECTED_DIR, ".txt"),
-)
+SESSION = None
+SESSION_STAMP = "%Y-%m-%dT%H-%M-%S"
+
+
+def start_session(name=None):
+    """Open a solution folder for this run and make it the only writable one."""
+    global SESSION
+    SESSION = FIXED_DIR / (name or datetime.now().strftime(SESSION_STAMP))
+    SESSION.mkdir(parents=True, exist_ok=True)
+    return SESSION
+
+
+def session_name():
+    return SESSION.name if SESSION else None
+
+
+def session_rel():
+    return SESSION.relative_to(ROOT).as_posix() if SESSION else FIXED_REL
+
+
+def _read_rules():
+    rules = [(TESTS_DIR, ".cpp"), (EXPECTED_DIR, ".txt")]
+    if SESSION is not None:
+        rules.append((SESSION, ".cpp"))
+    return rules
 
 # C++/fixed/<NN>_<problem_name>_v<N>.cpp - e.g. 01_vector_no_reserve_v1.cpp
 SOLUTION_RE = re.compile(r"^(\d{2,})_([a-z0-9]+(?:_[a-z0-9]+)*)_v(\d+)\.cpp$")
@@ -78,12 +105,13 @@ TOOLS = [
         "name": "readFile",
         "description": (
             "Read a UTF-8 text file. Three kinds of file are readable and nothing "
-            "else in the repository is: the test programs ('C++/*.cpp'), your own "
-            "solutions ('C++/fixed/*.cpp'), and the expected outputs "
-            "('C++/expected/*.txt'). Paths are relative to the repository root, "
-            "e.g. 'C++/01_vector_no_reserve.cpp'. Pass one of those three "
-            "directories to list what it holds. Use startLine and endLine to read "
-            "part of a large file."
+            "else in the repository is: the test programs ('C++/*.cpp'), the "
+            "solutions you write in THIS session's folder, and the expected outputs "
+            "('C++/expected/*.txt'). Your session folder is named in the task you "
+            "were given; earlier sessions' folders are other people's work and are "
+            "blocked. Paths are relative to the repository root, e.g. "
+            "'C++/01_vector_no_reserve.cpp'. Pass one of those three directories to "
+            "list what it holds. Use startLine and endLine for part of a large file."
         ),
         "input_schema": {
             "type": "object",
@@ -123,8 +151,9 @@ TOOLS = [
                 "path": {
                     "type": "string",
                     "description": (
-                        "Repository-relative path to the .cpp file to compile, "
-                        "e.g. 'C++/fixed/01_vector_no_reserve.cpp'."
+                        "Repository-relative path to the .cpp file to compile: a "
+                        "test program, or one of your own solutions in this "
+                        "session's folder."
                     ),
                 },
                 "std": {
@@ -166,9 +195,9 @@ TOOLS = [
                 "path": {
                     "type": "string",
                     "description": (
-                        "Repository-relative path to the .cpp file to run, e.g. "
-                        "'C++/02_pass_by_value.cpp' or "
-                        "'C++/fixed/02_pass_by_value_v1.cpp'."
+                        "Repository-relative path to the .cpp file to run: a test "
+                        "program such as 'C++/02_pass_by_value.cpp', or one of your "
+                        "own solutions in this session's folder."
                     ),
                 },
                 "runs": {
@@ -197,24 +226,27 @@ TOOLS = [
         "name": "writeFile",
         "description": (
             "Write a C++ solution file. This is the only way you can change anything, "
-            "and 'C++/fixed/' is the only directory you can write to - the original "
-            "programs, the expected-output snapshots, benchmarks.txt and the agent's "
-            "own source are all read-only. The filename must be "
-            "'{problem number}_{problem name}_v{solution version}.cpp', where the "
-            "number and name match the original program exactly and the version "
-            "starts at 1: for 'C++/01_vector_no_reserve.cpp' the first solution is "
-            "'C++/fixed/01_vector_no_reserve_v1.cpp', a second attempt is "
-            "'..._v2.cpp'. Prefer a new version over overwriting one, so earlier "
-            "attempts stay comparable. Keep the original's stdout contract - the same "
+            "and this session's folder is the only directory you can write to - the "
+            "original programs, the expected-output snapshots, other sessions' "
+            "folders, benchmarks.txt and the agent's own source are all read-only. "
+            "The task you were given names your session folder; write inside it. The "
+            "filename must be '{problem number}_{problem name}_v{solution version}"
+            ".cpp', where the number and name match the original program exactly and "
+            "the version starts at 1 in every session: your first attempt at "
+            "'C++/01_vector_no_reserve.cpp' is '01_vector_no_reserve_v1.cpp' in your "
+            "folder, a second attempt is '..._v2.cpp'. Prefer a new version over "
+            "overwriting one, so earlier attempts stay comparable. Keep the original's stdout contract - the same "
             "count and checksum lines and the same *_ms metric name - or the benchmark "
             "runner and the output snapshots will no longer match. Every successful "
             "write is automatically compiled, run 10 times, checked against the expected "
             "output and benchmarked against the original: the result comes back in this "
             "tool's 'verification' field, with the measured speedup or the output diff. "
-            "It passes only if the output still matches and the median runtime is at "
-            "least 5% faster than the original - a smaller gain is reported as 'not an "
-            "improvement', because it is indistinguishable from run-to-run noise. "
-            "Either kind of failure means the attempt did not work; keep looking."
+            "It passes only if the output still matches, the median runtime is at least "
+            "5% faster than the original, and it is as fast as the reference solution "
+            "the harness times for this problem. A smaller gain is reported as 'not an "
+            "improvement'; a real gain that still falls short of the reference is "
+            "reported as 'not yet optimal', with both runtimes. Any of those means the "
+            "attempt did not finish the job - write the next version and keep looking."
         ),
         "input_schema": {
             "type": "object",
@@ -222,8 +254,8 @@ TOOLS = [
                 "path": {
                     "type": "string",
                     "description": (
-                        "Path under C++/fixed/, e.g. "
-                        "'C++/fixed/03_2d_array_wrong_order_v1.cpp'."
+                        "Path inside this session's folder, e.g. "
+                        "'C++/fixed/<session>/03_2d_array_wrong_order_v1.cpp'."
                     ),
                 },
                 "content": {
@@ -283,22 +315,39 @@ def _readable(resolved):
     """True only for the test programs, the agent's own solutions, and the
     expected-output snapshots. Everything else in the repository is invisible."""
     return any(resolved.parent == directory and resolved.suffix == suffix
-               for directory, suffix in READ_ALLOW)
+               for directory, suffix in _read_rules())
 
 
 def _readable_dir(resolved):
-    for directory, suffix in READ_ALLOW:
+    for directory, suffix in _read_rules():
         if resolved == directory:
             return suffix
     return None
 
 
+def _other_session(resolved):
+    """True for anything under C++/fixed/ that is not this session's folder."""
+    try:
+        inside = resolved.relative_to(FIXED_DIR)
+    except ValueError:
+        return False
+    if SESSION is not None and (resolved == SESSION or SESSION in resolved.parents):
+        return False
+    return bool(inside.parts)
+
+
 def _unreadable(resolved):
     if resolved == ANSWER_KEY_DIR or resolved.parent == ANSWER_KEY_DIR:
-        return ("the answer key is not readable - solve the problem yourself")
+        return "the answer key is not readable - solve the problem yourself"
+    if _other_session(resolved):
+        return (
+            _rel(resolved) + " belongs to another session and is not readable - "
+            "solve the problem yourself. Your own solutions are in "
+            + session_rel() + "/."
+        )
     return (
         _rel(resolved) + " is not readable. You can read the test programs "
-        "(C++/*.cpp), your own solutions (" + FIXED_REL + "/*.cpp) and the "
+        "(C++/*.cpp), your own solutions in " + session_rel() + "/*.cpp and the "
         "expected outputs (C++/expected/*.txt), and nothing else."
     )
 
@@ -314,9 +363,14 @@ def problems():
 
 
 def next_version(stem):
-    """Lowest unused solution version for an original's stem."""
+    """Lowest unused solution version for an original's stem in this session.
+
+    Versions restart at v1 in every session: previous sessions are invisible, so
+    their numbering is irrelevant here.
+    """
     used = set()
-    for existing in FIXED_DIR.glob(stem + "_v*.cpp"):
+    folder = SESSION if SESSION is not None else FIXED_DIR
+    for existing in folder.glob(stem + "_v*.cpp"):
         match = SOLUTION_RE.match(existing.name)
         if match:
             used.add(int(match.group(3)))
@@ -393,15 +447,22 @@ def write_file(path, content, overwrite=False):
     if denied == "agent":
         return _fail(
             "agent/ is the harness running you and is read-only; "
-            "you can only write solutions under " + FIXED_REL + "/"
+            "you can only write solutions under " + session_rel() + "/"
         )
     if denied:
         return _fail(denied + "/ is read-only; you can only write solutions under "
-                     + FIXED_REL + "/")
+                     + session_rel() + "/")
 
-    if resolved.parent != FIXED_DIR:
+    if SESSION is None:
+        return _fail("no session has been started, so there is nowhere to write")
+    if resolved.parent != SESSION:
+        if _other_session(resolved):
+            return _fail(
+                rel + " belongs to another session; write to " + session_rel()
+                + "/" + resolved.name + " instead"
+            )
         return _fail(
-            "writes are only allowed in " + FIXED_REL + "/, not " + rel
+            "writes are only allowed in " + session_rel() + "/, not " + rel
             + (" (the originals are the measured baseline and never change)"
                if resolved.parent == TESTS_DIR else "")
         )
@@ -476,11 +537,11 @@ def _toolchain(std, opt):
     return toolchain, None
 
 
-def compile_file(path, std="c++17", opt="-O2", warnings=True):
+def compile_file(path, std="c++17", opt="-O2", warnings=True, _allow_any=False):
     resolved, error = _resolve(path)
     if error:
         return error
-    if not _readable(resolved):
+    if not _allow_any and not _readable(resolved):
         return _fail(_unreadable(resolved))
     if not resolved.is_file():
         return _fail("no such file: " + _rel(resolved))
@@ -516,8 +577,9 @@ def compile_file(path, std="c++17", opt="-O2", warnings=True):
     }
 
 
-def run_file(path, runs=1, std="c++17", opt="-O2"):
-    compiled = compile_file(path, std=std, opt=opt, warnings=False)
+def run_file(path, runs=1, std="c++17", opt="-O2", _allow_any=False):
+    compiled = compile_file(path, std=std, opt=opt, warnings=False,
+                            _allow_any=_allow_any)
     if not compiled["ok"]:
         return compiled
 
@@ -603,6 +665,7 @@ def expected_output(stem):
 
 
 _BASELINE = {}
+_TARGET = {}
 
 
 def baseline(stem, runs):
@@ -612,13 +675,28 @@ def baseline(stem, runs):
     return _BASELINE[stem]
 
 
+def target(stem, runs):
+    """Median runtime of the reference solution, measured once per session.
+
+    The agent cannot read, compile or run the answer key; the harness can, and
+    uses it as the bar a solution has to reach.
+    """
+    if stem not in _TARGET:
+        _TARGET[stem] = run_file(
+            ANSWER_KEY_DIR.relative_to(ROOT).as_posix() + "/" + stem + ".cpp",
+            runs=runs, _allow_any=True,
+        )
+    return _TARGET[stem]
+
+
 def verify(path, runs=MAX_RUNS):
     """Harness-side check of a solution: does it still produce the recorded
     output, and is it actually faster than the original?
 
-    A solution passes only if it is correct AND clears MIN_SPEEDUP. A couple of
-    percent is noise, not an optimization, and accepting it would let the agent
-    stop at a rewrite that found nothing.
+    A solution passes only if it is correct, clears MIN_SPEEDUP over the
+    original, and matches the reference solution's runtime within
+    TARGET_TOLERANCE. The reference is measured, never shown: the agent gets the
+    number to beat, not the technique that reaches it.
 
     Not exposed as a tool - the loop runs this itself after every write, so a
     solution is always measured whether or not the model thinks to ask.
@@ -679,6 +757,31 @@ def verify(path, runs=MAX_RUNS):
             "speedup - a difference this small is run-to-run noise. The "
             "anti-pattern is still there; find what actually costs the time."
         )
+        return report
+
+    goal = target(stem, runs)
+    if not goal["ok"]:
+        report["target_error"] = goal.get("error")
+        report["at_target"] = None
+        return report
+
+    report["target_median_ms"] = goal["median_ms"]
+    report["at_target"] = measured["median_ms"] <= goal["median_ms"] * TARGET_TOLERANCE
+    report["ok"] = correct and report["improved"] and report["at_target"]
+
+    if correct and not report["at_target"]:
+        behind = measured["median_ms"] / goal["median_ms"]
+        report["error"] = (
+            "correct and " + str(report["speedup"]) + "x faster than the original, "
+            "but not yet optimal: a known solution to this problem runs in "
+            + format(goal["median_ms"], ".3f") + " ms and yours takes "
+            + format(measured["median_ms"], ".3f") + " ms, " + format(behind, ".2f")
+            + "x slower. You have found a real improvement but not the whole cost. "
+            "Something in the program is still doing avoidable work - look again at "
+            "how memory is laid out and traversed, how much is copied, and what the "
+            "containers and I/O calls cost per element. Write your next attempt as "
+            "the next version."
+        )
     return report
 
 
@@ -701,14 +804,26 @@ HANDLERS = {
 }
 
 
+SCHEMA_KEYS = {
+    tool["name"]: frozenset(tool["input_schema"]["properties"]) for tool in TOOLS
+}
+
+
 def dispatch(name, tool_input):
-    """Run a tool call by name. Unknown names and bad arguments come back as errors."""
+    """Run a tool call by name. Unknown names and bad arguments come back as errors.
+
+    Arguments are filtered to the ones the tool's published schema declares, so
+    a call can never reach a harness-only parameter.
+    """
     handler = HANDLERS.get(name)
     if handler is None:
         return _fail("unknown tool: " + str(name) + "; expected one of "
                      + ", ".join(sorted(HANDLERS)))
+    allowed = SCHEMA_KEYS.get(name, frozenset())
+    arguments = {key: value for key, value in (tool_input or {}).items()
+                 if key in allowed}
     try:
-        return handler(**(tool_input or {}))
+        return handler(**arguments)
     except TypeError as exc:
         return _fail("bad arguments for " + name + ": " + str(exc))
     except OSError as exc:

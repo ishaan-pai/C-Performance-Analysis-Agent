@@ -1,0 +1,86 @@
+{
+  "started": "2026-12-23T03:30:06",
+  "seconds": 18.5,
+  "problem": "03_2d_array_wrong_order",
+  "session": "2026-12-23T03-29-31",
+  "session_folder": "C++/fixed/2026-12-23T03-29-31",
+  "result": "pass",
+  "settings": {
+    "session": "2026-12-23T03-29-31",
+    "model": "claude-sonnet-5",
+    "effort": "high",
+    "max_tokens": 32000,
+    "max_turns": 30,
+    "verify_runs": 10
+  },
+  "prompt": "Optimize C++/03_2d_array_wrong_order.cpp. Its expected output is in C++/expected/03_2d_array_wrong_order.txt. This session's folder is C++/fixed/2026-12-23T03-29-31/ - it is the only place you can write, and the only solutions you can read are the ones you put there. Write your solution to C++/fixed/2026-12-23T03-29-31/03_2d_array_wrong_order_v1.cpp.",
+  "turns": 3,
+  "stopped": "end_turn",
+  "usage": {
+    "input_tokens": 3306,
+    "output_tokens": 955,
+    "cache_read_input_tokens": 9387
+  },
+  "calls": [
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/03_2d_array_wrong_order.cpp"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/expected/03_2d_array_wrong_order.txt"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 2,
+      "tool": "writeFile",
+      "input": {
+        "path": "C++/fixed/2026-12-23T03-29-31/03_2d_array_wrong_order_v1.cpp",
+        "content": "1201 bytes"
+      },
+      "ok": true,
+      "error": null
+    }
+  ],
+  "attempts": [
+    {
+      "ok": true,
+      "stage": "verified",
+      "path": "C++/fixed/2026-12-23T03-29-31/03_2d_array_wrong_order_v1.cpp",
+      "problem": "03_2d_array_wrong_order",
+      "correct": true,
+      "metric": "traverse_ms",
+      "runs": 10,
+      "times_ms": [
+        11.984,
+        12.452,
+        13.212,
+        12.53,
+        12.468,
+        11.697,
+        12.17,
+        12.257,
+        12.12,
+        13.583
+      ],
+      "median_ms": 12.354,
+      "checksum": "25165824",
+      "baseline_median_ms": 104.867,
+      "speedup": 8.49,
+      "min_speedup": 1.05,
+      "improved": true,
+      "target_median_ms": 12.066,
+      "at_target": true
+    }
+  ],
+  "report": "Passed: 8.49x speedup, matches reference timing (at_target: true).\n\nThe anti-pattern was traversing a row-major `std::vector<std::vector<double>>` in column-major order (`grid[r][c]` with `c` fixed in the outer loop), causing a cache miss on nearly every access as each step jumped to a different row. The fix simply swaps the loop nesting so `r` is outer and `c` is inner, making memory access sequential within each row and cache-friendly. This cut traverse_ms from ~105ms to ~12ms, matching the reference solution."
+}

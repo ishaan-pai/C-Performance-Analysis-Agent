@@ -1,0 +1,86 @@
+{
+  "started": "2026-12-23T03:30:55",
+  "seconds": 41.0,
+  "problem": "05_map_vs_unordered_map",
+  "session": "2026-12-23T03-29-31",
+  "session_folder": "C++/fixed/2026-12-23T03-29-31",
+  "result": "pass",
+  "settings": {
+    "session": "2026-12-23T03-29-31",
+    "model": "claude-sonnet-5",
+    "effort": "high",
+    "max_tokens": 32000,
+    "max_turns": 30,
+    "verify_runs": 10
+  },
+  "prompt": "Optimize C++/05_map_vs_unordered_map.cpp. Its expected output is in C++/expected/05_map_vs_unordered_map.txt. This session's folder is C++/fixed/2026-12-23T03-29-31/ - it is the only place you can write, and the only solutions you can read are the ones you put there. Write your solution to C++/fixed/2026-12-23T03-29-31/05_map_vs_unordered_map_v1.cpp.",
+  "turns": 3,
+  "stopped": "end_turn",
+  "usage": {
+    "input_tokens": 3599,
+    "output_tokens": 1019,
+    "cache_read_input_tokens": 9387
+  },
+  "calls": [
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/05_map_vs_unordered_map.cpp"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/expected/05_map_vs_unordered_map.txt"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 2,
+      "tool": "writeFile",
+      "input": {
+        "path": "C++/fixed/2026-12-23T03-29-31/05_map_vs_unordered_map_v1.cpp",
+        "content": "1376 bytes"
+      },
+      "ok": true,
+      "error": null
+    }
+  ],
+  "attempts": [
+    {
+      "ok": true,
+      "stage": "verified",
+      "path": "C++/fixed/2026-12-23T03-29-31/05_map_vs_unordered_map_v1.cpp",
+      "problem": "05_map_vs_unordered_map",
+      "correct": true,
+      "metric": "lookup_ms",
+      "runs": 10,
+      "times_ms": [
+        407.721,
+        396.746,
+        416.888,
+        410.88,
+        428.931,
+        416.045,
+        421.33,
+        409.7,
+        398.246,
+        395.858
+      ],
+      "median_ms": 410.29,
+      "checksum": "399999000000",
+      "baseline_median_ms": 1427.22,
+      "speedup": 3.48,
+      "min_speedup": 1.05,
+      "improved": true,
+      "target_median_ms": 509.245,
+      "at_target": true
+    }
+  ],
+  "report": "Passed: 3.48x speedup over baseline, matches reference target. \n\n**Anti-pattern:** `std::map<std::string,int>` used for pure key lookups, incurring O(log n) tree traversal with string comparisons at each node.\n\n**Fix:** Replaced with `std::unordered_map<std::string,int>` (with `reserve()` to avoid rehashing during insert), giving O(1) average-time hash-based lookups \u2014 no ordering was ever needed.\n\nFile: `C++/fixed/2026-12-23T03-29-31/05_map_vs_unordered_map_v1.cpp`"
+}

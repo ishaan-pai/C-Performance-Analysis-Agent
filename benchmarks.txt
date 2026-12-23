@@ -11,38 +11,114 @@ Format: one entry per run.
 
 -------------------------------------------------------------------------------
 
-2026-12-23  BASELINE  "C++" suite  (reference: unoptimized originals)
+2026-12-23  baseline  "C++" suite
   config:   g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0 (WSL: Ubuntu, kernel 6.6.87.2-microsoft-standard-WSL2), -std=c++17 -O2
             AMD Ryzen 5 5600X 6-Core Processor, host Windows 11
   method:   10 runs per program, median reported; timing from
             std::chrono steady_clock around the hot section only
 
   01_vector_no_reserve     [build_ms]
-    runs (ms):  203.608  196.396  183.585  190.885  205.633  190.395  189.119  188.335  190.767  216.864
-    median:     190.826 ms          checksum 59999999
+    runs (ms):  208.898  178.746  179.934  188.979  242.349  241.447  215.632  197.633  180.631  180.597
+    median:     193.306 ms          checksum 59999999
 
   02_pass_by_value         [call_ms]
-    runs (ms):  112.515  108.765  109.360  110.800  110.461  108.993  113.349  110.407  110.333  114.349
-    median:     110.434 ms          checksum 13163600000
+    runs (ms):  132.517  111.360  109.005  116.305  111.969  109.948  109.442  109.724  108.632  110.223
+    median:     110.086 ms          checksum 13163600000
 
   03_2d_array_wrong_order  [traverse_ms]
-    runs (ms):  124.371  117.550  124.050  123.268  132.313  133.777  123.557  122.966  110.167  120.407
-    median:     123.413 ms          checksum 25165824
+    runs (ms):  101.590  102.959  110.482  109.931  117.099  119.614  109.281  121.750  105.995  106.254
+    median:     109.606 ms          checksum 25165824
 
   04_endl_in_loop          [write_ms]
-    runs (ms):  239.508  223.295  215.005  218.267  223.256  226.985  218.725  232.145  224.275  234.833
-    median:     223.785 ms          checksum 17796459215200427117
+    runs (ms):  214.942  213.665  221.411  214.680  214.436  214.868  217.723  234.514  233.475  217.083
+    median:     216.012 ms          checksum 17796459215200427117
 
   05_map_vs_unordered_map  [lookup_ms]
-    runs (ms):  1720.070  1780.580  2003.180  1901.420  1785.960  2525.330  1685.630  1630.180  1650.790  1624.970
-    median:     1750.325 ms          checksum 399999000000
+    runs (ms):  1611.260  1569.070  1539.490  1600.100  1587.970  1676.380  1650.930  1600.210  1592.550  1555.340
+    median:     1596.325 ms          checksum 399999000000
 
-  notes:
-    - Reference baseline for the project: the five original programs with
-      their anti-patterns intact, measured before any agent run. Every
-      solution in C++/fixed/ is compared against these medians, and the
-      harness requires a 5% improvement over them to count as a speedup.
-    - Run 6 of 05_map_vs_unordered_map (2525.330 ms) is a ~1.5x outlier
-      against the other nine; the median is unaffected.
+-------------------------------------------------------------------------------
+
+2026-12-23  solutions  "C++/fixed/2026-12-23T03-15-49" suite
+  config:   g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0 (WSL: Ubuntu, kernel 6.6.87.2-microsoft-standard-WSL2), -std=c++17 -O2
+            AMD Ryzen 5 5600X 6-Core Processor, host Windows 11
+  method:   10 runs per program, median reported; timing from
+            std::chrono steady_clock around the hot section only
+
+  01_vector_no_reserve_v1     [build_ms]
+    runs (ms):  74.480  67.205  66.408  65.687  67.250  65.011  66.681  65.203  63.813  69.747
+    median:     66.544 ms          checksum 59999999
+
+  02_pass_by_value_v1         [call_ms]
+    runs (ms):  4.020  5.011  4.169  3.896  4.937  4.012  5.001  5.123  4.060  3.832
+    median:     4.115 ms          checksum 13163600000
+
+  03_2d_array_wrong_order_v1  [traverse_ms]
+    runs (ms):  11.570  11.792  12.284  11.576  11.683  11.733  11.851  12.211  11.628  11.599
+    median:     11.708 ms          checksum 25165824
+
+  04_endl_in_loop_v1          [write_ms]
+    runs (ms):  17.677  18.494  21.331  21.104  20.660  20.130  20.690  18.764  24.460  27.168
+    median:     20.675 ms          checksum 17796459215200427117
+
+  05_map_vs_unordered_map_v1  [lookup_ms]
+    runs (ms):  417.562  415.861  408.195  408.140  413.210  442.202  429.975  418.405  415.031  411.949
+    median:     415.446 ms          checksum 399999000000
+
+-------------------------------------------------------------------------------
+
+2026-12-23  solutions  "C++/fixed/2026-12-23T03-24-40" suite
+  config:   g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0 (WSL: Ubuntu, kernel 6.6.87.2-microsoft-standard-WSL2), -std=c++17 -O2
+            AMD Ryzen 5 5600X 6-Core Processor, host Windows 11
+  method:   10 runs per program, median reported; timing from
+            std::chrono steady_clock around the hot section only
+
+  01_vector_no_reserve_v1     [build_ms]
+    runs (ms):  79.936  65.441  70.514  69.393  95.116  91.221  120.221  64.710  66.655  70.665
+    median:     70.589 ms          checksum 59999999
+
+  02_pass_by_value_v1         [call_ms]
+    runs (ms):  5.538  4.048  4.077  4.472  4.020  4.540  4.737  4.062  3.914  4.839
+    median:     4.275 ms          checksum 13163600000
+
+  03_2d_array_wrong_order_v1  [traverse_ms]
+    runs (ms):  12.076  11.922  11.795  12.472  11.938  11.625  12.239  12.485  12.009  12.335
+    median:     12.043 ms          checksum 25165824
+
+  04_endl_in_loop_v1          [write_ms]
+    runs (ms):  20.571  20.139  22.030  19.976  21.197  18.505  18.445  18.855  18.191  19.025
+    median:     19.501 ms          checksum 17796459215200427117
+
+  05_map_vs_unordered_map_v1  [lookup_ms]
+    runs (ms):  406.209  404.105  410.671  413.412  418.193  404.533  405.101  434.690  395.197  421.602
+    median:     408.440 ms          checksum 399999000000
+
+-------------------------------------------------------------------------------
+
+2026-12-23  solutions  "C++/fixed/2026-12-23T03-29-31" suite
+  config:   g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0 (WSL: Ubuntu, kernel 6.6.87.2-microsoft-standard-WSL2), -std=c++17 -O2
+            AMD Ryzen 5 5600X 6-Core Processor, host Windows 11
+  method:   10 runs per program, median reported; timing from
+            std::chrono steady_clock around the hot section only
+
+  01_vector_no_reserve_v1     [build_ms]
+    runs (ms):  78.337  68.069  67.400  71.857  131.388  69.130  70.438  76.213  64.855  69.121
+    median:     69.784 ms          checksum 59999999
+
+  02_pass_by_value_v1         [call_ms]
+    runs (ms):  3.554  7.065  3.816  4.285  4.133  3.657  3.912  3.876  4.332  5.118
+    median:     4.023 ms          checksum 13163600000
+
+  03_2d_array_wrong_order_v1  [traverse_ms]
+    runs (ms):  11.908  11.701  11.619  11.648  12.046  13.514  11.487  11.872  12.017  14.839
+    median:     11.890 ms          checksum 25165824
+
+  04_endl_in_loop_v2          [write_ms]
+    runs (ms):  19.050  20.263  18.005  16.708  20.993  29.158  16.356  19.956  18.959  17.244
+    median:     19.005 ms          checksum 17796459215200427117
+
+  05_map_vs_unordered_map_v1  [lookup_ms]
+    runs (ms):  448.392  400.071  400.530  388.612  413.690  398.106  396.473  409.366  392.495  435.364
+    median:     400.300 ms          checksum 399999000000
 
 -------------------------------------------------------------------------------

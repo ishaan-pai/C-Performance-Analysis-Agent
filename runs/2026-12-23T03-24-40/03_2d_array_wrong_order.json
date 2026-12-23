@@ -1,0 +1,86 @@
+{
+  "started": "2026-12-23T03:25:17",
+  "seconds": 17.0,
+  "problem": "03_2d_array_wrong_order",
+  "session": "2026-12-23T03-24-40",
+  "session_folder": "C++/fixed/2026-12-23T03-24-40",
+  "result": "pass",
+  "settings": {
+    "session": "2026-12-23T03-24-40",
+    "model": "claude-sonnet-5",
+    "effort": "high",
+    "max_tokens": 32000,
+    "max_turns": 30,
+    "verify_runs": 10
+  },
+  "prompt": "Optimize C++/03_2d_array_wrong_order.cpp. Its expected output is in C++/expected/03_2d_array_wrong_order.txt. This session's folder is C++/fixed/2026-12-23T03-24-40/ - it is the only place you can write, and the only solutions you can read are the ones you put there. Write your solution to C++/fixed/2026-12-23T03-24-40/03_2d_array_wrong_order_v1.cpp.",
+  "turns": 3,
+  "stopped": "end_turn",
+  "usage": {
+    "input_tokens": 3255,
+    "output_tokens": 897,
+    "cache_read_input_tokens": 9387
+  },
+  "calls": [
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/03_2d_array_wrong_order.cpp"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/expected/03_2d_array_wrong_order.txt"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 2,
+      "tool": "writeFile",
+      "input": {
+        "path": "C++/fixed/2026-12-23T03-24-40/03_2d_array_wrong_order_v1.cpp",
+        "content": "1068 bytes"
+      },
+      "ok": true,
+      "error": null
+    }
+  ],
+  "attempts": [
+    {
+      "ok": true,
+      "stage": "verified",
+      "path": "C++/fixed/2026-12-23T03-24-40/03_2d_array_wrong_order_v1.cpp",
+      "problem": "03_2d_array_wrong_order",
+      "correct": true,
+      "metric": "traverse_ms",
+      "runs": 10,
+      "times_ms": [
+        13.305,
+        13.003,
+        12.084,
+        13.284,
+        11.99,
+        11.572,
+        12.467,
+        12.81,
+        16.103,
+        12.761
+      ],
+      "median_ms": 12.785,
+      "checksum": "25165824",
+      "baseline_median_ms": 102.002,
+      "speedup": 7.98,
+      "min_speedup": 1.05,
+      "improved": true,
+      "target_median_ms": 11.747,
+      "at_target": true
+    }
+  ],
+  "report": "Passed. The anti-pattern was column-major iteration over a row-major `vector<vector<double>>`, causing a cache miss on nearly every access (stride of 4096 doubles = 32KB between consecutive accesses). The fix simply swaps the loop order to row-major (`r` outer, `c` inner) so accesses are sequential in memory, giving ~8x speedup and matching the reference solution's timing. Written to `C++/fixed/2026-12-23T03-24-40/03_2d_array_wrong_order_v1.cpp`."
+}

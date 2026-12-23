@@ -1,0 +1,8 @@
+SESSION 2026-12-23T03-24-40
+===========================
+
+2026-12-23 03:24:40  01_vector_no_reserve      PASS    3 turns     21s     64.1 ms    2.86x  01_vector_no_reserve.json
+2026-12-23 03:25:00  02_pass_by_value          PASS    3 turns     16s      4.3 ms   24.93x  02_pass_by_value.json
+2026-12-23 03:25:17  03_2d_array_wrong_order   PASS    3 turns     17s     12.8 ms    7.98x  03_2d_array_wrong_order.json
+2026-12-23 03:25:34  04_endl_in_loop           PASS    3 turns     18s     18.6 ms   11.51x  04_endl_in_loop.json
+2026-12-23 03:25:52  05_map_vs_unordered_map   PASS    3 turns     42s    406.2 ms    3.55x  05_map_vs_unordered_map.json

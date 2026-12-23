@@ -1,0 +1,86 @@
+{
+  "started": "2026-12-23T03:16:10",
+  "seconds": 15.7,
+  "problem": "02_pass_by_value",
+  "session": "2026-12-23T03-15-49",
+  "session_folder": "C++/fixed/2026-12-23T03-15-49",
+  "result": "pass",
+  "settings": {
+    "session": "2026-12-23T03-15-49",
+    "model": "claude-sonnet-5",
+    "effort": "high",
+    "max_tokens": 32000,
+    "max_turns": 30,
+    "verify_runs": 10
+  },
+  "prompt": "Optimize C++/02_pass_by_value.cpp. Its expected output is in C++/expected/02_pass_by_value.txt. This session's folder is C++/fixed/2026-12-23T03-15-49/ - it is the only place you can write, and the only solutions you can read are the ones you put there. Write your solution to C++/fixed/2026-12-23T03-15-49/02_pass_by_value_v1.cpp.",
+  "turns": 3,
+  "stopped": "end_turn",
+  "usage": {
+    "input_tokens": 3682,
+    "output_tokens": 1029,
+    "cache_read_input_tokens": 9387
+  },
+  "calls": [
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/02_pass_by_value.cpp"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 1,
+      "tool": "readFile",
+      "input": {
+        "path": "C++/expected/02_pass_by_value.txt"
+      },
+      "ok": true,
+      "error": null
+    },
+    {
+      "turn": 2,
+      "tool": "writeFile",
+      "input": {
+        "path": "C++/fixed/2026-12-23T03-15-49/02_pass_by_value_v1.cpp",
+        "content": "1389 bytes"
+      },
+      "ok": true,
+      "error": null
+    }
+  ],
+  "attempts": [
+    {
+      "ok": true,
+      "stage": "verified",
+      "path": "C++/fixed/2026-12-23T03-15-49/02_pass_by_value_v1.cpp",
+      "problem": "02_pass_by_value",
+      "correct": true,
+      "metric": "call_ms",
+      "runs": 10,
+      "times_ms": [
+        4.64,
+        4.298,
+        4.873,
+        3.528,
+        3.988,
+        4.718,
+        4.531,
+        3.93,
+        4.444,
+        3.782
+      ],
+      "median_ms": 4.371,
+      "checksum": "13163600000",
+      "baseline_median_ms": 106.149,
+      "speedup": 24.28,
+      "min_speedup": 1.05,
+      "improved": true,
+      "target_median_ms": 5.036,
+      "at_target": true
+    }
+  ],
+  "report": "Passed: 24x speedup, matches reference target.\n\nThe anti-pattern was `trace(Matrix m)` taking the 4096-double array + string + 256-int vector by value, forcing a full deep copy (including heap allocations for the string/vector) on every one of the 200,000 calls. The fix changes the signature to `trace(const Matrix& m)`, eliminating the copies entirely since the function only reads from the object. Verified output/checksum unchanged, median runtime dropped from ~106ms to ~4.4ms, matching the reference solution's target."
+}

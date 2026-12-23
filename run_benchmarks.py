@@ -150,6 +150,27 @@ def resolve_distro(requested):
 
 
 SOLUTION_SUFFIX_RE = re.compile(r"_v\d+$")
+SOLUTION_VERSION_RE = re.compile(r"^(.*)_v(\d+)$")
+
+# "baseline" belongs to the untouched originals and nothing else, so the default
+# tag follows what was measured instead of claiming every run is a baseline.
+DEFAULT_TAG = {
+    "originals": "baseline",
+    "fixed": "solutions",
+    "all": "originals+solutions",
+    "selected": "selected",
+}
+SCOPE_LABEL = {
+    "originals": '"C++" suite',
+    "fixed": '"C++/fixed/{session}" suite',
+    "all": '"C++" + "C++/fixed/{session}" suite',
+    "selected": "selected programs",
+}
+
+
+def scope_label(args):
+    name = args.session or "?"
+    return SCOPE_LABEL[args.only].replace("{session}", name)
 
 
 def expected_checksum(stem):
@@ -162,7 +183,78 @@ def expected_checksum(stem):
     return match.group(1) if match else None
 
 
-def discover(only="all"):
+def sessions():
+    """Session folders under C++/fixed/, oldest first."""
+    found = [path for path in FIXED_DIR.iterdir() if path.is_dir()]         if FIXED_DIR.is_dir() else []
+    return sorted(found, key=lambda path: path.stat().st_mtime)
+
+
+def resolve_session(requested):
+    """A named session folder, or the most recently written one."""
+    available = sessions()
+    if requested:
+        chosen = FIXED_DIR / requested
+        if not chosen.is_dir():
+            raise BenchmarkError(
+                "no session folder '" + requested + "' in " + str(FIXED_DIR)
+                + ". Available: " + (", ".join(p.name for p in available) or "none")
+            )
+        return chosen
+    if not available:
+        return None
+    return available[-1]
+
+
+def keep_best(results):
+    """One row per problem: its fastest version whose checksum still matches.
+
+    "best" cannot be resolved from filenames - every version has to be measured
+    first - so this runs on the results, after the benchmarks.
+    """
+    kept, winners = [], {}
+    for result in results:
+        if not SOLUTION_SUFFIX_RE.search(result["name"]):
+            kept.append(result)
+            continue
+        problem = SOLUTION_SUFFIX_RE.sub("", result["name"])
+        recorded = expected_checksum(result["name"])
+        wrong = recorded is not None and result["checksum"] not in (None, recorded)
+        rank = (1 if wrong else 0, result["median"])
+        if problem not in winners or rank < winners[problem][0]:
+            winners[problem] = (rank, result)
+    kept += [result for _, result in winners.values()]
+    return sorted(kept, key=lambda result: result["name"])
+
+
+def solutions(session, version=None):
+    """One session's solutions, optionally a single version of each problem.
+
+    version=None keeps every version, an integer keeps that version of each
+    problem, and "latest" keeps the highest-numbered version of each.
+    """
+    if session is None:
+        return []
+    found = sorted(session.glob("*.cpp"))
+    if version is None:
+        return found
+
+    kept, newest = [], {}
+    for path in found:
+        match = SOLUTION_VERSION_RE.match(path.stem)
+        if not match:
+            continue
+        stem, number = match.group(1), int(match.group(2))
+        if version == "latest":
+            if number > newest.get(stem, (0, None))[0]:
+                newest[stem] = (number, path)
+        elif number == int(version):
+            kept.append(path)
+    if version == "latest":
+        kept = [path for _, path in newest.values()]
+    return sorted(kept)
+
+
+def discover(only="all", version=None, session=None):
     """The originals in C++/ plus the agent's solutions in C++/fixed/.
 
     Solutions are named <original>_v<N>.cpp, so sorting groups each problem's
@@ -172,7 +264,7 @@ def discover(only="all"):
     if only in ("all", "originals"):
         found += sorted(TESTS_DIR.glob("*.cpp"))
     if only in ("all", "fixed"):
-        found += sorted(FIXED_DIR.glob("*.cpp"))
+        found += solutions(session, version)
     return sorted(found, key=lambda path: path.stem)
 
 
@@ -225,7 +317,7 @@ def benchmark(source, toolchain, args):
 def format_entry(results, failures, args, toolchain_label):
     lines = [
         "",
-        date.today().isoformat() + "  " + args.tag + '  "' + TESTS_DIR.name + '" suite',
+        date.today().isoformat() + "  " + args.tag + "  " + scope_label(args),
         "  config:   " + toolchain_label + ", -std=" + args.std + " " + args.opt,
         "            " + machine_info(),
         "  method:   " + str(args.runs) + " runs per program, median reported; timing from",
@@ -263,11 +355,20 @@ def main():
                         help="specific .cpp files (default: the originals plus C++/fixed/)")
     parser.add_argument("--only", choices=["all", "originals", "fixed"], default="all",
                         help="which programs to measure (default: %(default)s)")
+    parser.add_argument("--session", metavar="NAME",
+                        help="which C++/fixed/ session folder to measure "
+                             "(default: the most recent one)")
+    parser.add_argument("--version", metavar="N|best|latest|all",
+                        help="which solution version of each problem to record: "
+                             "'best' (default) keeps the fastest still-correct "
+                             "version, 'latest' the highest-numbered one, 'all' "
+                             "every version, or give a number such as 1")
     parser.add_argument("--runs", type=int, default=10, help="runs per program (default: 10)")
     parser.add_argument("--compiler", default="g++")
     parser.add_argument("--std", default="c++17")
     parser.add_argument("--opt", default="-O2")
-    parser.add_argument("--tag", default="baseline", help="label written with the entry")
+    parser.add_argument("--tag", default=None,
+                        help="label written with the entry (default: from --only)")
     parser.add_argument("--timeout", type=float, default=600.0, help="per-run timeout in seconds")
     parser.add_argument("--distro", help="WSL distro to build in (default: first non-Docker one)")
     parser.add_argument("--native", action="store_true",
@@ -278,6 +379,24 @@ def main():
 
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    if args.sources:
+        args.only = "selected"
+    if args.version is not None:
+        if args.version not in ("latest", "best", "all") and not args.version.isdigit():
+            parser.error("--version takes a version number, 'best', 'latest' or 'all'")
+        if args.only == "originals":
+            parser.error("--version selects among C++/fixed/ solutions, "
+                         "which --only originals excludes")
+        if args.sources:
+            parser.error("--version and explicit source files cannot be combined")
+    if args.session is not None and args.only == "originals":
+        parser.error("--session selects a C++/fixed/ folder, "
+                     "which --only originals excludes")
+    if args.tag is None:
+        args.tag = DEFAULT_TAG[args.only]
+        if (args.version not in (None, "best")
+                and args.only in ("fixed", "all")):
+            args.tag += "-v" + args.version
 
     use_wsl = ON_WINDOWS and not args.native
     if use_wsl and shutil.which("wsl") is None:
@@ -285,10 +404,26 @@ def main():
     if not use_wsl and shutil.which(args.compiler) is None:
         sys.exit("compiler not found on PATH: " + args.compiler)
 
-    sources = [Path(s) for s in args.sources] or discover(args.only)
+    session = None
+    if args.only != "originals" and not args.sources:
+        try:
+            session = resolve_session(args.session)
+        except BenchmarkError as exc:
+            sys.exit(str(exc))
+        if session is None:
+            sys.exit("no session folders in " + str(FIXED_DIR)
+                     + " yet - run the agent first")
+
+    if session is not None:
+        args.session = session.name
+    selector = args.version if (args.version or "").isdigit() else None
+    if args.version == "latest":
+        selector = "latest"
+    sources = [Path(s) for s in args.sources] or discover(args.only, selector, session)
     if not sources:
-        sys.exit("no .cpp files found in " + str(TESTS_DIR)
-                 + (" or " + str(FIXED_DIR) if args.only != "originals" else ""))
+        where = str(TESTS_DIR) if args.only == "originals" else str(session)
+        sys.exit("no .cpp files found in " + where
+                 + (" for version " + args.version if selector else ""))
 
     results, failures = [], []
     with contextlib.ExitStack() as stack:
@@ -308,6 +443,14 @@ def main():
                 reason = "timed out" if isinstance(exc, subprocess.TimeoutExpired) else str(exc)
                 print("  FAILED: " + reason.splitlines()[0], file=sys.stderr, flush=True)
                 failures.append((source.stem, reason))
+
+    if args.version in (None, "best") and args.only in ("fixed", "all"):
+        chosen = keep_best(results)
+        dropped = [r["name"] for r in results if r not in chosen]
+        if dropped:
+            print("\nkeeping the best version of each problem; not recorded: "
+                  + ", ".join(dropped))
+        results = chosen
 
     if not results and not failures:
         sys.exit("nothing to record")
